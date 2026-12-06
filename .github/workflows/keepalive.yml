@@ -1,0 +1,49 @@
+name: keepalive
+
+"on":
+  schedule:
+    - cron: '0 0 1,15 * *'
+  workflow_dispatch:
+
+concurrency:
+  group: keepalive
+  cancel-in-progress: true
+
+jobs:
+  keepalive:
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+
+    steps:
+      - name: 创建标签
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: |
+          gh label create keepalive --color cccccc --description "自动保活" --repo "$REPO" 2>/dev/null || true
+
+      - name: 创建并关闭保活 Issue
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          DATE=$(date -u +%Y-%m-%d)
+          URL=$(gh issue create \
+            --repo "$REPO" \
+            --title "keepalive: $DATE" \
+            --body "自动保活，防止 Actions 被暂停。" \
+            --label keepalive) || {
+              echo "❌ 创建保活 issue 失败"
+              exit 1
+            }
+          if [ -z "$URL" ]; then
+            echo "❌ 创建保活 issue 返回空 URL"
+            exit 1
+          fi
+          gh issue close "$URL" --reason completed || {
+            echo "⚠️ 关闭 issue 失败：$URL"
+            exit 1
+          }
+          echo "✅ 保活完成：$URL"
